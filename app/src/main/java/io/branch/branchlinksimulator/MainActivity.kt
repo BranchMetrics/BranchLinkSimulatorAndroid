@@ -48,6 +48,7 @@ import androidx.navigation.navArgument
 import io.branch.branchlinksimulator.ui.theme.BranchLinkSimulatorTheme
 import io.branch.indexing.BranchUniversalObject
 import io.branch.referral.Branch
+import io.branch.referral.BranchLogger
 import io.branch.referral.util.BRANCH_STANDARD_EVENT
 import io.branch.referral.util.BranchEvent
 import io.branch.referral.util.BranchEvent.BranchLogEventCallback
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -126,7 +128,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun initializeBranch(): String? = suspendCancellableCoroutine { continuation ->
-        Branch.getInstance().requestDeepLinkData(this) { _, error ->
+        requestDeepLinkData { referringParams, error ->
             if (error != null) {
                 Log.e("BranchSDK_Tester", "Branch init failed. Caused by - ${error.message}")
                 if (error.message == null)
@@ -138,45 +140,63 @@ class MainActivity : ComponentActivity() {
                 return@requestDeepLinkData
             }
             Log.i("BranchSDK_Tester", "Branch init complete!")
-            val branchUniversalObject = BranchUniversalObject.getReferredBranchUniversalObject()
-            val linkProperties = LinkProperties.getReferredLinkProperties()
-            if (branchUniversalObject == null || linkProperties == null) {
-                continuation.resume(null)
-                return@requestDeepLinkData
-            }
-
-            val canonicalId = branchUniversalObject.canonicalIdentifier ?: ""
-            val destination = when (canonicalId.lowercase()) {
-                "item/tree" -> "Tree"
-                "item/twig" -> "Twig"
-                "item/leaf" -> "Leaf"
-                else -> {
-                    Log.w("BranchSDK_Tester", "Unknown canonical_identifier: $canonicalId")
-                    "Default Title"
-                }
-            }
-
-            val lpQueryString = convertLinkPropertiesToQueryString(linkProperties)
-            val buoQueryString = convertBUOToQueryString(branchUniversalObject)
-
-            val combinedQueryString = listOf(buoQueryString, lpQueryString)
-                .filterNot { it.isEmpty() }
-                .joinToString("&")
-
-            Log.i("BranchSDK_Tester", "Navigating to details/$destination/$combinedQueryString (canonical_identifier: $canonicalId)")
-            navController?.navigate("details/$destination/$combinedQueryString")
+            openLinkedPage(referringParams)
             continuation.resume(null)
         }
+    }
+
+    // Reports the launch with this activity, or with its intent's data when L1Hooks.useUriCall says so.
+    private fun requestDeepLinkData(callback: Branch.BranchReferralInitListener) {
+        if (L1Hooks.useUriCall(this)) {
+            Log.i("BranchSDK_Tester", "requestDeepLinkData with the intent's data")
+            Branch.getInstance().requestDeepLinkData(intent?.data, callback)
+        } else {
+            Branch.getInstance().requestDeepLinkData(this, callback)
+        }
+    }
+
+    // Logs the link params, which the SDK repos' L1 wire tests read from the SDK log, then opens the
+    // page the link's canonical identifier names.
+    private fun openLinkedPage(referringParams: JSONObject?) {
+        if (referringParams != null) {
+            BranchLogger.d("Deep link params: $referringParams")
+        }
+        val branchUniversalObject = BranchUniversalObject.getReferredBranchUniversalObject()
+        val linkProperties = LinkProperties.getReferredLinkProperties()
+        if (branchUniversalObject == null || linkProperties == null) {
+            return
+        }
+
+        val canonicalId = branchUniversalObject.canonicalIdentifier ?: ""
+        val destination = when (canonicalId.lowercase()) {
+            "item/tree" -> "Tree"
+            "item/twig" -> "Twig"
+            "item/leaf" -> "Leaf"
+            else -> {
+                Log.w("BranchSDK_Tester", "Unknown canonical_identifier: $canonicalId")
+                "Default Title"
+            }
+        }
+
+        val lpQueryString = convertLinkPropertiesToQueryString(linkProperties)
+        val buoQueryString = convertBUOToQueryString(branchUniversalObject)
+
+        val combinedQueryString = listOf(buoQueryString, lpQueryString)
+            .filterNot { it.isEmpty() }
+            .joinToString("&")
+
+        Log.i("BranchSDK_Tester", "Navigating to details/$destination/$combinedQueryString (canonical_identifier: $canonicalId)")
+        navController?.navigate("details/$destination/$combinedQueryString")
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         this.intent = intent
-        Branch.getInstance().requestDeepLinkData(this) { referringParams, error ->
+        requestDeepLinkData { referringParams, error ->
             if (error != null) {
                 Log.e("BranchSDK_Tester", error.message)
-            } else if (referringParams != null) {
-                Log.i("BranchSDK_Tester", referringParams.toString())
+            } else {
+                openLinkedPage(referringParams)
             }
         }
     }
