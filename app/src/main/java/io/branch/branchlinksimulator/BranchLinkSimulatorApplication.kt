@@ -3,6 +3,8 @@ package io.branch.branchlinksimulator
 import android.app.Application
 import android.content.Context
 import io.branch.referral.Branch
+import io.branch.referral.BranchConfiguration
+import io.branch.referral.BranchLogger
 import java.util.UUID
 
 class BranchLinkSimulatorApplication: Application() {
@@ -16,12 +18,14 @@ class BranchLinkSimulatorApplication: Application() {
         val preferences = getSharedPreferences(PREFERENCES_KEY, Context.MODE_PRIVATE)
         currentConfig = ApiConfigManager.loadConfigOrDefault(preferences)
 
-        Branch.setAPIUrl(currentConfig.apiUrl)
-
         roundTripStore = RoundTripStore(this)
-        Branch.enableLogging(roundTripStore)
         // Branch object initialization
-        Branch.getAutoInstance(this, currentConfig.branchKey)
+        val config = BranchConfiguration.Builder(currentConfig.branchKey)
+            .setApiUrl(currentConfig.apiUrl)
+            .setLogLevel(BranchLogger.BranchLogLevel.VERBOSE)
+            .setLoggingCallback(roundTripStore)
+            .build()
+        Branch.initialize(this, config)
 
         // Retrieve or create the bls_session_id
         val sharedPreferences = getSharedPreferences("branch_session_prefs", Context.MODE_PRIVATE)

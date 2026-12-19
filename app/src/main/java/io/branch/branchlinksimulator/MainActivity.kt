@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun initializeBranch(): String? = suspendCancellableCoroutine { continuation ->
-        Branch.sessionBuilder(this).withCallback { branchUniversalObject, linkProperties, error ->
+        Branch.getInstance().requestDeepLinkData(this) { _, error ->
             if (error != null) {
                 Log.e("BranchSDK_Tester", "Branch init failed. Caused by - ${error.message}")
                 if (error.message == null)
@@ -135,12 +135,14 @@ class MainActivity : ComponentActivity() {
                 if ((application as BranchLinkSimulatorApplication).currentConfig.staging)
                     msg += " Are you connected to vpn?"
                 continuation.resume(msg)
-                return@withCallback
+                return@requestDeepLinkData
             }
             Log.i("BranchSDK_Tester", "Branch init complete!")
+            val branchUniversalObject = BranchUniversalObject.getReferredBranchUniversalObject()
+            val linkProperties = LinkProperties.getReferredLinkProperties()
             if (branchUniversalObject == null || linkProperties == null) {
                 continuation.resume(null)
-                return@withCallback
+                return@requestDeepLinkData
             }
 
             val canonicalId = branchUniversalObject.canonicalIdentifier ?: ""
@@ -164,20 +166,18 @@ class MainActivity : ComponentActivity() {
             Log.i("BranchSDK_Tester", "Navigating to details/$destination/$combinedQueryString (canonical_identifier: $canonicalId)")
             navController?.navigate("details/$destination/$combinedQueryString")
             continuation.resume(null)
-        }.withData(this.intent.data).init()
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         this.intent = intent
-        if (intent != null && intent.hasExtra("branch_force_new_session") && intent.getBooleanExtra("branch_force_new_session",false)) {
-            Branch.sessionBuilder(this).withCallback { referringParams, error ->
-                if (error != null) {
-                    Log.e("BranchSDK_Tester", error.message)
-                } else if (referringParams != null) {
-                    Log.i("BranchSDK_Tester", referringParams.toString())
-                }
-            }.reInit()
+        Branch.getInstance().requestDeepLinkData(this) { referringParams, error ->
+            if (error != null) {
+                Log.e("BranchSDK_Tester", error.message)
+            } else if (referringParams != null) {
+                Log.i("BranchSDK_Tester", referringParams.toString())
+            }
         }
     }
 }
@@ -589,14 +589,6 @@ fun convertBUOToQueryString(buo: BranchUniversalObject): String {
 
     buo.expirationTime.takeIf { it > 0 }?.let { expiration ->
         keyValuePairs.add("expiration=${expiration}")
-    }
-
-    buo.isLocallyIndexable.let { locallyIndex ->
-        keyValuePairs.add("locallyIndex=${locallyIndex}")
-    }
-
-    buo.isPublicallyIndexable.let { publiclyIndex ->
-        keyValuePairs.add("publiclyIndex=${publiclyIndex}")
     }
 
     buo.contentMetadata.customMetadata.filterNot { it.key.isBlank() || it.value.toString().isBlank() }.forEach { (key, value) ->
