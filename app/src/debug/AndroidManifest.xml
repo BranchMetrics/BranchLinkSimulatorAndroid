@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- For the SDK repos' L1 wire tests; see each receiver. -->
+        <receiver
+            android:name=".L1AttributionNoneReceiver"
+            android:exported="true" />
+        <receiver
+            android:name=".L1CreateLinkReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

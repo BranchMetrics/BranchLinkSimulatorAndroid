@@ -24,8 +24,8 @@ class BranchLinkSimulatorApplication: Application() {
             .setApiUrl(currentConfig.apiUrl)
             .setLogLevel(BranchLogger.BranchLogLevel.VERBOSE)
             .setLoggingCallback(roundTripStore)
-            .build()
-        Branch.initialize(this, config)
+        L1Hooks.applyLaunchConfig(this, config)
+        Branch.initialize(this, config.build())
 
         // Retrieve or create the bls_session_id
         val sharedPreferences = getSharedPreferences("branch_session_prefs", Context.MODE_PRIVATE)

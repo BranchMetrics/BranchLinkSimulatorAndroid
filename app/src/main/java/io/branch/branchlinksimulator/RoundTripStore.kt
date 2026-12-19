@@ -27,7 +27,12 @@ class RoundTripStore(context: Context) : IBranchLoggingCallbacks {
 
     private val json = Json { prettyPrint = true }
 
+    private val appContext: Context = context.applicationContext
+
     override fun onBranchLog(logMessage: String?, severityConstantName: String?) {
+        if (logMessage != null) {
+            L1Hooks.appendLog(appContext, logMessage)
+        }
         scope.launch(Dispatchers.Main) {
             processLog(logMessage)
         }
